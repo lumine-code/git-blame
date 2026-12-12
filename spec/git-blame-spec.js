@@ -379,6 +379,38 @@ describe("git-blame", () => {
   });
 
   describe("refreshing", () => {
+    it("does not replace moving markers with pre-edit rows from a delayed read", async () => {
+      const blame = main.gutterForEditor(editor);
+      await blame.setVisible(true);
+      const marker = blame.blocks[0].marker;
+      const pending = Promise.withResolvers();
+      repository.getBlame.and.returnValue(pending.promise);
+      const draw = spyOn(blame, "draw").and.callThrough();
+      const rendering = blame.render(repository);
+      editor.getBuffer().insert([0, 0], "inserted\n");
+      pending.resolve({ lines: BLAME });
+      expect(await rendering).toBeFalse();
+      expect(draw).not.toHaveBeenCalled();
+      expect(blame.blocks[0].marker).toBe(marker);
+    });
+
+    it("ignores an initial blame failure after a path changes away and back", async () => {
+      const blame = main.gutterForEditor(editor);
+      const pending = Promise.withResolvers();
+      repository.getBlame.and.returnValue(pending.promise);
+      const warn = spyOn(blame, "warn");
+      const showing = blame.setVisible(true);
+      await flushMicrotasks();
+      const buffer = editor.getBuffer();
+      const previous = buffer.getPath();
+      buffer.setPath(path.join(lumine.getConfigDirPath(), "moved.txt"));
+      buffer.setPath(previous);
+      pending.reject(new Error("obsolete"));
+      expect(await showing).toBeFalse();
+      expect(warn).not.toHaveBeenCalled();
+      expect(blame.isVisible()).toBeFalse();
+    });
+
     it("updates presentation settings without replacing range markers or reading Git", async () => {
       const blame = main.gutterForEditor(editor);
       await blame.setVisible(true);
