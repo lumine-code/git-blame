@@ -41,21 +41,9 @@ describe("git-blame", () => {
     let headOid = SHA_ONE;
     let destroyed = false;
     return {
-      ensureRefsSnapshot: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(undefined),
-      ),
-      getBlame: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })({ revision: null, lines }),
-      ),
-      getConfigValueAsync: t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(config),
-      ),
+      ensureRefsSnapshot: t.mock.fn(() => Promise.resolve(undefined)),
+      getBlame: t.mock.fn(globalThis.mockResult.resolve({ revision: null, lines })),
+      getConfigValueAsync: t.mock.fn(globalThis.mockResult.resolve(config)),
       getOriginURL: () => origin,
       getWorkingDirectory: () => path.resolve("repo"),
       getStatusSnapshot: () => ({ head: { oid: headOid } }),
@@ -160,9 +148,7 @@ describe("git-blame", () => {
 
     it("reads just the remote URL when the repository supports that operation", async (t) => {
       repository.readRemotes = t.mock.fn(
-        ((value) => () => {
-          return Promise.resolve(value);
-        })([
+        globalThis.mockResult.resolve([
           { name: "upstream", fetchUrl: "git@github.com:upstream/repo.git" },
           { name: "origin", fetchUrl: "git@github.com:effective/repo.git" },
         ]),

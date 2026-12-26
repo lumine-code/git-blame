@@ -11,7 +11,6 @@ describe("Git Blame full scan lifecycle regressions", () => {
   });
 
   let directory, temporaryRoot, editor, main, repository, file;
-  const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
   beforeEach(async (t) => {
     // These tests render real editor/tooltips and run Git, but never launch an
     // external program. Install every shell boundary before package activation.
@@ -19,9 +18,7 @@ describe("Git Blame full scan lifecycle regressions", () => {
       t.mock.method(
         lumine.shell,
         name,
-        ((value) => () => {
-          return Promise.resolve(value);
-        })(name === "openApplication" ? 7 : ""),
+        globalThis.mockResult.resolve(name === "openApplication" ? 7 : ""),
       );
     temporaryRoot = fs.realpathSync.native(os.tmpdir());
     directory = fs.realpathSync.native(
@@ -122,27 +119,30 @@ describe("Git Blame full scan lifecycle regressions", () => {
     }
   });
   it("refreshes external saved-file reloads after startup settles and keeps hidden gutters inert", async (t) => {
+    const owner = await lumine.repositories.resolveForPath(file);
+    const originalHead = (await owner.ensureStatusSnapshot()).head.oid;
     const gutter = main.gutterForEditor(editor);
     assert.equal(await gutter.setVisible(true), true);
-    // An initial resolver callback can itself refresh. Let that finish before
-    // measuring the external reload rather than mistaking startup for a fix.
-    await delay(500);
-    const getBlame = t.mock.method(repository, "getBlame");
-    const originalHead = repository.getStatusSnapshot().head.oid;
+    // The initial draw must show committed lines. Only the external reload
+    // can produce a new, uncommitted block on this unchanged HEAD.
+    const hasUncommittedLine = () =>
+      gutter.blocks.some((block) => /^0+$/.test(block.item.dataset.sha));
+    assert.equal(hasUncommittedLine(), false);
+    assert.equal(gutter.repository, owner);
+    const getBlame = t.mock.method(owner, "getBlame");
     fs.writeFileSync(file, "changed\ntwo\n");
     await editor.getBuffer().reload();
-    await delay(500);
+    await globalThis.conditionPromise(hasUncommittedLine, "blame for the reloaded line");
     assert.ok(getBlame.mock.callCount() > 0);
-    assert.equal(repository.getStatusSnapshot().head.oid, originalHead);
-    if (!getBlame.mock.callCount()) return;
-    await globalThis.conditionPromise(() =>
-      gutter.blocks.some((block) => /^0+$/.test(block.item.dataset.sha)),
-    );
+    assert.equal(owner.getStatusSnapshot().head.oid, originalHead);
     await gutter.setVisible(false);
     getBlame.mock.resetCalls();
+    const render = t.mock.method(gutter, "render");
+    const refresh = t.mock.method(gutter, "refresh");
     fs.writeFileSync(file, "hidden\ntwo\n");
     await editor.getBuffer().reload();
-    await delay(300);
+    assert.ok(refresh.mock.callCount() > 0);
+    assert.equal(render.mock.callCount(), 0);
     assert.equal(getBlame.mock.callCount(), 0);
   });
   it("disposes actual tooltip registrations when their editor closes", async (t) => {
