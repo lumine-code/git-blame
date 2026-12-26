@@ -86,11 +86,11 @@ describe("Git Blame full scan lifecycle regressions", () => {
     assert.ok(resumed);
     assert.notEqual(resumed, gutter);
     await conditionPromise(() => resumed.isVisible());
-    assert.ok(resumed.markers.length > 0);
+    assert.ok(resumed.markerLayer.getMarkerCount() > 0);
     release({ lines: [] });
     assert.equal(await pending, false);
     assert.equal(gutter.draw.mock.callCount(), 0);
-    assert.deepEqual(gutter.markers, []);
+    assert.equal(gutter.markerLayer, null);
     assert.equal(main.gutters.get(editor), resumed);
     assert.equal(editor.gutterWithName("git-blame").isVisible(), true);
   });

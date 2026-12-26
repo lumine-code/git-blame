@@ -392,6 +392,55 @@ describe("git-blame", () => {
   });
 
   describe("refreshing", () => {
+    it("rechecks whitespace settings before publishing an initial read", async () => {
+      const blame = main.gutterForEditor(editor);
+      const initial = Promise.withResolvers();
+      const started = Promise.withResolvers();
+      repository.getBlame.mock.resetCalls();
+      repository.getBlame.mock.mockImplementationOnce(() => {
+        started.resolve();
+        return initial.promise;
+      });
+      const showing = blame.setVisible(true);
+      await started.promise;
+      const next = !lumine.config.get("git-blame.ignoreWhitespace");
+      lumine.config.set("git-blame.ignoreWhitespace", next);
+      initial.resolve({ lines: [blameLine(1, SHA_TWO, "Obsolete")] });
+      assert.equal(await showing, true);
+      assert.equal(repository.getBlame.mock.callCount(), 2);
+      assert.equal(repository.getBlame.mock.calls[1].arguments[1].ignoreWhitespace, next);
+      assert.equal(blame.blocks[0].line.sha, SHA_ONE);
+    });
+
+    it("keeps the previous gutter live when an edit interrupts a large replacement", async (t) => {
+      const blame = main.gutterForEditor(editor);
+      editor.setText("row\n".repeat(6000));
+      await blame.setVisible(true);
+      const current = blame.blocks[0];
+      const item = current.item;
+      const replacement = Array.from({ length: 6000 }, (_, i) =>
+        blameLine(i + 1, i % 2 ? SHA_ONE : SHA_TWO, "Replacement"),
+      );
+      repository.getBlame.mock.mockImplementation(async () => ({ lines: replacement }));
+      const draw = t.mock.method(blame, "draw");
+      const buffer = editor.getBuffer();
+      const readLength = buffer.lineLengthForRow.bind(buffer);
+      let edited = false;
+      t.mock.method(buffer, "lineLengthForRow", (row) => {
+        if (row === 1024 && !edited) {
+          edited = true;
+          buffer.insert([0, 0], "new\n");
+        }
+        return readLength(row);
+      });
+      assert.equal(await blame.render(repository), false);
+      assert.ok(edited);
+      assert.equal(draw.mock.callCount(), 0);
+      assert.equal(blame.blocks[0], current);
+      assert.equal(current.item, item);
+      assert.equal(current.marker.getEndBufferPosition().row, 2);
+    });
+
     it("does not replace moving markers with pre-edit rows from a delayed read", async (t) => {
       const blame = main.gutterForEditor(editor);
       await blame.setVisible(true);
@@ -786,7 +835,7 @@ describe("git-blame", () => {
       const tooltip = { dispose: t.mock.fn() };
       const addResult3 = tooltip;
       t.mock.method(lumine.tooltips, "add", () => addResult3);
-      const count = 1400;
+      const count = 10000;
       const blame = main.gutterForEditor(editor);
       editor.setText(Array.from({ length: count }, (_, row) => `line ${row}`).join("\n"));
       const mockResult13 = {
@@ -801,10 +850,14 @@ describe("git-blame", () => {
       await settleDisplay();
       const reads = repository.getBlame.mock.callCount();
       const top = blame.blocks[0];
-      const target = blame.blocks[1000];
-      assert.equal(blame.markers.length, count);
+      const oldLabel = top.item;
+      const topMarker = top.marker;
+      const target = blame.blocks[9000];
+      assert.equal(blame.blocks.length, count);
+      assert.ok(blame.markerLayer.getMarkerCount() < 80);
       assert.ok(top.item);
       assert.equal(target.item, null);
+      assert.equal(target.marker, null);
       assert.ok(blameDecorations().length < 80);
       blame.onMouseOver({ target: top.item, relatedTarget: null });
 
@@ -815,20 +868,55 @@ describe("git-blame", () => {
         ],
         "inserted\n",
       );
-      assert.equal(target.marker.getStartBufferPosition().row, 1001);
-      editorElement.setScrollTop(1001 * editor.getLineHeightInPixels());
-      await settleDisplay();
+      editorElement.setScrollTop(9001 * editor.getLineHeightInPixels());
+      editorElement.getComponent().updateSync();
+      assert.equal(target.marker.getStartBufferPosition().row, 9001);
       assert.equal(top.item, null);
-      assert.equal(top.marker.isDestroyed(), false);
+      assert.equal(topMarker.isDestroyed(), true);
       assert.equal(target.item?.isConnected, true);
       assert.equal(tooltip.dispose.mock.callCount(), 1);
+      const open = t.mock.method(lumine.shell, "openExternal", async () => {});
+      blame.onClick({ target: oldLabel, preventDefault() {} });
+      assert.equal(open.mock.callCount(), 0);
+      target.item.click();
+      assert.equal(open.mock.callCount(), 1);
+      assert.ok(blame.markerLayer.getMarkerCount() < 80);
       assert.ok(blameDecorations().length < 80);
 
       editorElement.setScrollTop(0);
       await settleDisplay();
       assert.equal(top.item?.isConnected, true);
+      assert.ok(blame.markerLayer.getMarkerCount() < 80);
+      assert.equal(target.marker, null);
       assert.equal(target.item, null);
       assert.equal(repository.getBlame.mock.callCount(), reads);
+    });
+
+    it("positions a newly mounted sticky label in the first frame after a jump", async () => {
+      const blame = main.gutterForEditor(editor);
+      editor.setText("line\n".repeat(4000));
+      const lines = Array.from({ length: 4000 }, (_, i) =>
+        blameLine(i + 1, i < 1800 ? SHA_ONE : SHA_TWO, "Author"),
+      );
+      repository.getBlame.mock.mockImplementation(async () => ({ lines }));
+      editorElement.setHeight(160);
+      await blame.setVisible(true);
+      await settleDisplay();
+      const origin = blame.blocks[0].label.getBoundingClientRect().top;
+      assert.equal(blame.blocks[1].item, null);
+      const sync = editorElement.isUpdatedSynchronously();
+      editorElement.setUpdatedSynchronously(false);
+      try {
+        for (const row of [3200, 0]) {
+          editorElement.setScrollTop(row * editor.getLineHeightInPixels());
+          editorElement.getComponent().updateSync();
+          const target = blame.blocks[row ? 1 : 0];
+          assert.ok(target.label.isConnected);
+          assert.ok(Math.abs(target.label.getBoundingClientRect().top - origin) <= 1);
+        }
+      } finally {
+        editorElement.setUpdatedSynchronously(sync);
+      }
     });
 
     it("does not move a label past the bottom of its block", async () => {
