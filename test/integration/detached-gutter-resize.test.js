@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Git Blame gutter interaction in detached windows", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -6,8 +8,7 @@ describe("Git Blame gutter interaction in detached windows", () => {
 
   let main, editor, width;
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     width = lumine.config.get("git-blame.columnWidth");
     main = (await lumine.packages.activatePackage("git-blame")).mainModule;
     editor = await lumine.workspace.open();
@@ -28,10 +29,10 @@ describe("Git Blame gutter interaction in detached windows", () => {
     editor.getElement().appendChild(handle);
     handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 100 }));
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 130 }));
-    expect(gutter.width).toBe(130);
-    expect(gutter.layoutDrag).not.toBeNull();
+    assert.equal(gutter.width, 130);
+    assert.notEqual(gutter.layoutDrag, null);
     await lumine.workspace.attachWindow(extra);
-    expect(gutter.resizeStartX).toBeNull();
-    expect(gutter.layoutDrag).toBeNull();
+    assert.equal(gutter.resizeStartX, null);
+    assert.equal(gutter.layoutDrag, null);
   });
 });

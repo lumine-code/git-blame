@@ -41,12 +41,10 @@ module.exports = [
     },
   },
   {
-    // Jasmine specs run in the editor's test runner with its fake-clock helper.
-    files: ["spec/**", "**/*-spec.js"],
+    // Editor integration tests have access to the renderer waiters.
+    files: ["test/integration/**"],
     languageOptions: {
       globals: {
-        ...globals.jasmine,
-        advanceClock: "readonly",
         // Waiting primitives injected onto `window` by the editor's spec harness.
         conditionPromise: "readonly",
         emitterEventPromise: "readonly",
