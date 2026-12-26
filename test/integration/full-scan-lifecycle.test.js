@@ -108,7 +108,7 @@ describe("Git Blame full scan lifecycle regressions", () => {
       second.setGrammar(lumine.grammars.nullGrammar);
       assert.equal(visible.destroyed, true);
       assert.equal(hidden.destroyed, true);
-      assert.ok(main.gutters.size === 0);
+      assert.equal(main.gutters.size, 0);
       second.setGrammar(grammar);
       const resumed = main.gutters.get(editor);
       await conditionPromise(() => resumed?.isVisible());
@@ -116,7 +116,7 @@ describe("Git Blame full scan lifecycle regressions", () => {
       await resumed.setVisible(false);
       editor.setGrammar(lumine.grammars.nullGrammar);
       editor.setGrammar(grammar);
-      assert.ok(main.gutters.size === 0);
+      assert.equal(main.gutters.size, 0);
     } finally {
       second.destroy();
     }
@@ -154,6 +154,6 @@ describe("Git Blame full scan lifecycle regressions", () => {
     assert.ok(tooltip);
     editor.destroy();
     assert.equal(tooltip.disposed, true);
-    assert.ok(gutter.tooltips.size === 0);
+    assert.equal(gutter.tooltips.size, 0);
   });
 });

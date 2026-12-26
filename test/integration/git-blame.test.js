@@ -1,6 +1,5 @@
 const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const path = require("path");
 const { Disposable, Emitter } = require("lumine");
 const { GUTTER_NAME } = require("../../lib/blame-gutter");
@@ -327,7 +326,7 @@ describe("git-blame", () => {
       await blame.toggle();
       assert.equal(blame.isVisible(), false);
       assert.equal(gutter().isVisible(), false);
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameElements().length, 0);
     });
 
     it("cancels the initial blame read before the gutter becomes visible", async () => {
@@ -348,8 +347,8 @@ describe("git-blame", () => {
       await settleDisplay();
       assert.equal(blame.isVisible(), false);
       assert.notEqual(gutter()?.isVisible(), true);
-      assert.ok(blameDecorations().length === 0);
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameDecorations().length, 0);
+      assert.equal(blameElements().length, 0);
     });
   });
 
@@ -361,7 +360,7 @@ describe("git-blame", () => {
       const shown = await main.gutterForEditor(editor).toggle();
       assert.equal(shown, false);
       assert.ok(lumine.notifications.addWarning.mock.callCount() > 0);
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameElements().length, 0);
     });
 
     it("warns and stays hidden for a file outside any repository", async (t) => {
@@ -381,17 +380,9 @@ describe("git-blame", () => {
 
       const shown = await main.gutterForEditor(editor).toggle();
       assert.equal(shown, false);
-      assert.ok(
-        ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-          lumine.notifications.addWarning.mock.calls,
-          [
-            "Unable to show Git blame",
-            {
-              detail: `Path: ${editor.getPath()}\n\n${error.message}`,
-            },
-          ],
-        ),
-      );
+      globalThis.assertCalledWith(lumine.notifications.addWarning, "Unable to show Git blame", {
+        detail: `Path: ${editor.getPath()}\n\n${error.message}`,
+      });
     });
 
     it("warns and stays hidden when the file has no history", async (t) => {
@@ -605,7 +596,7 @@ describe("git-blame", () => {
       assert.equal(await rendering, false);
       assert.equal(signal.aborted, true);
       assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
-      assert.ok(blameDecorations().length === 0);
+      assert.equal(blameDecorations().length, 0);
     });
 
     it("re-reads blame when the file is saved", async () => {
@@ -648,11 +639,9 @@ describe("git-blame", () => {
       await main.gutterForEditor(editor).toggle();
 
       blameElements()[0].click();
-      assert.ok(
-        ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-          lumine.shell.openExternal.mock.calls,
-          [`https://github.com/owner/repo/commit/${SHA_ONE}`],
-        ),
+      globalThis.assertCalledWith(
+        lumine.shell.openExternal,
+        `https://github.com/owner/repo/commit/${SHA_ONE}`,
       );
     });
 
@@ -666,11 +655,10 @@ describe("git-blame", () => {
       blameElements()[0].click();
       await flushMicrotasks();
 
-      assert.ok(
-        ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-          lumine.notifications.addWarning.mock.calls,
-          ["Unable to open the commit URL.", { detail: error.message, dismissable: true }],
-        ),
+      globalThis.assertCalledWith(
+        lumine.notifications.addWarning,
+        "Unable to open the commit URL.",
+        { detail: error.message, dismissable: true },
       );
     });
 
@@ -722,19 +710,16 @@ describe("git-blame", () => {
       );
       assert.equal(enter.mock.callCount(), 2);
 
-      assert.deepEqual(
-        lumine.tooltips.add.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(lumine.tooltips.add), [
         [
-          [
-            label,
-            {
-              title: BLAME[0].summary,
-              placement: "right",
-              html: false,
-            },
-          ],
+          label,
+          {
+            title: BLAME[0].summary,
+            placement: "right",
+            html: false,
+          },
         ],
-      );
+      ]);
 
       await main.gutterForEditor(editor).setVisible(false);
       assert.equal(tooltip.dispose.mock.callCount(), 1);
@@ -1138,8 +1123,8 @@ describe("git-blame", () => {
       assert.equal(await showing, false);
       await settleDisplay();
       assert.ok(!editor.gutterWithName(GUTTER_NAME));
-      assert.ok(blameDecorations().length === 0);
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameDecorations().length, 0);
+      assert.equal(blameElements().length, 0);
     });
 
     it("ignores an unfinished refresh when the package deactivates", async () => {
@@ -1159,8 +1144,8 @@ describe("git-blame", () => {
       assert.equal(await rendering, false);
       await settleDisplay();
       assert.ok(!editor.gutterWithName(GUTTER_NAME));
-      assert.ok(blameDecorations().length === 0);
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameDecorations().length, 0);
+      assert.equal(blameElements().length, 0);
     });
 
     it("removes the gutter and its decorations when the package deactivates", async () => {
@@ -1169,7 +1154,7 @@ describe("git-blame", () => {
 
       await lumine.packages.deactivatePackage("git-blame");
 
-      assert.ok(blameElements().length === 0);
+      assert.equal(blameElements().length, 0);
       assert.ok(!editor.gutterWithName(GUTTER_NAME));
     });
   });
